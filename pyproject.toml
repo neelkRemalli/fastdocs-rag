@@ -13,14 +13,15 @@ dependencies = [
     "langchain-nvidia-ai-endpoints>=1.5.0",
     "langchain-text-splitters>=1.2.0",
     "langchain-voyageai>=0.4.1",
-    "pydantic-settings>=2.16.4",
     "pymupdf>=2.3",
     "python-dotenv>=1.2.5",
+    "tokenizers<1.0",
 ]
-
-[project.scripts]
-fastdocs-rag = "fastdocs_rag:main"
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15.0"]
 build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "rag"
+module-root = "."
