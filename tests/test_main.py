@@ -134,9 +134,14 @@ class MainTests(unittest.TestCase):
     def test_runtime_error_is_caught_and_loop_continues(self):
         self.retrieve.side_effect = [RuntimeError("temporary issue"), []]
 
-        output = self.run_main_with_input(["First question", "Second question", "q"])
+        with self.assertLogs("rag.main", level="ERROR") as logs:
+            output = self.run_main_with_input(
+                ["First question", "Second question", "q"]
+            )
 
-        self.assertIn("Error: temporary issue", output)
+        self.assertIn("Error: Unable to process that question. Please try again.", output)
+        self.assertNotIn("temporary issue", output)
+        self.assertIn("RuntimeError: temporary issue", logs.output[0])
         self.assertEqual(
             self.retrieve.call_args_list,
             [

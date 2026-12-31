@@ -1,7 +1,11 @@
+import logging
+
 from .config import PDF_PATH
 from .ingestion import ingest
 from .retrieval import retrieve
 from .generation import generate
+
+logger = logging.getLogger(__name__)
 
 
 def main():
@@ -36,8 +40,9 @@ def main():
 
                 print(f"Pages used: {pages} | Relevance scores: {scores}")
 
-        except Exception as e:
-            print(f"Error: {e}")
+        except Exception:
+            logger.exception("Failed to process question")
+            print("Error: Unable to process that question. Please try again.")
 
 
 if __name__ == "__main__":

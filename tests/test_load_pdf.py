@@ -24,14 +24,18 @@ class FakePage:
 
 
 class FakePdf:
-    def __init__(self, pages):
+    def __init__(self, pages, *, is_pdf=True):
         self.pages = pages
+        self.is_pdf = is_pdf
 
     def __enter__(self):
-        return self.pages
+        return self
 
     def __exit__(self, exc_type, exc_value, traceback):
         return False
+
+    def __iter__(self):
+        return iter(self.pages)
 
 
 class LoadPdfTests(unittest.TestCase):
@@ -39,6 +43,7 @@ class LoadPdfTests(unittest.TestCase):
     def setUpClass(cls):
         fake_pymupdf = types.ModuleType("pymupdf")
         fake_pymupdf.open = None
+        fake_pymupdf.FileDataError = type("FileDataError", (Exception,), {})
         fake_langchain_core = types.ModuleType("langchain_core")
         fake_langchain_core.__path__ = []
         fake_documents = types.ModuleType("langchain_core.documents")
@@ -93,6 +98,32 @@ class LoadPdfTests(unittest.TestCase):
             ):
                 self.load_pdf(missing_path)
 
+    def test_existing_non_pdf_file_raises_clear_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            non_pdf_path = Path(directory) / "sample.txt"
+            non_pdf_path.touch()
+
+            with patch.object(
+                self.pymupdf,
+                "open",
+                return_value=FakePdf([], is_pdf=False),
+            ):
+                with self.assertRaisesRegex(ValueError, "Invalid PDF file"):
+                    self.load_pdf(non_pdf_path)
+
+    def test_malformed_pdf_raises_clear_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pdf_path = Path(directory) / "malformed.pdf"
+            pdf_path.touch()
+
+            with patch.object(
+                self.pymupdf,
+                "open",
+                side_effect=self.pymupdf.FileDataError("cannot open broken document"),
+            ):
+                with self.assertRaisesRegex(ValueError, "Invalid PDF file"):
+                    self.load_pdf(pdf_path)
+
     def test_loads_pages_with_text_and_metadata(self):
         with tempfile.TemporaryDirectory() as directory:
             pdf_path = Path(directory) / "sample.pdf"
@@ -111,7 +142,7 @@ class LoadPdfTests(unittest.TestCase):
             ],
         )
 
-    def test_skips_empty_pages_and_prints_warning(self):
+    def test_skips_empty_pages_and_logs_warning(self):
         with tempfile.TemporaryDirectory() as directory:
             pdf_path = Path(directory) / "sample.pdf"
             pdf_path.touch()
@@ -119,7 +150,7 @@ class LoadPdfTests(unittest.TestCase):
 
             with (
                 patch.object(self.pymupdf, "open", return_value=FakePdf(pages)),
-                patch("builtins.print") as print_mock,
+                self.assertLogs("rag.load_pdf", level="WARNING") as logs,
             ):
                 docs = self.load_pdf(pdf_path)
 
@@ -127,8 +158,11 @@ class LoadPdfTests(unittest.TestCase):
         self.assertEqual(docs[0].page_content, "Has content")
         self.assertEqual(docs[0].metadata["page"], 2)
         self.assertEqual(
-            [call.args[0] for call in print_mock.call_args_list],
-            ["Warning: page 1 is empty", "Warning: page 3 is empty"],
+            logs.output,
+            [
+                "WARNING:rag.load_pdf:Page 1 is empty",
+                "WARNING:rag.load_pdf:Page 3 is empty",
+            ],
         )
 
     def test_accepts_string_path(self):
@@ -152,12 +186,12 @@ class LoadPdfTests(unittest.TestCase):
 
             with (
                 patch.object(self.pymupdf, "open", return_value=FakePdf(pages)),
-                patch("builtins.print") as print_mock,
+                self.assertLogs("rag.load_pdf", level="WARNING") as logs,
             ):
                 docs = self.load_pdf(pdf_path)
 
         self.assertEqual(docs, [])
-        self.assertEqual(print_mock.call_count, 2)
+        self.assertEqual(len(logs.output), 2)
 
 
 if __name__ == "__main__":
